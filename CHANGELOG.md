@@ -1,3 +1,7 @@
+## Version 0.1.7
+
+Hardened parameterized Firestore path validation to reject non-scalar query parameters (such as arrays and objects), empty segments, and reserved `.`/`..` path segments.
+
 ## Version 0.1.6
 
 Upgraded runtime to Node.js 20, modernized dependencies, and added input validation for parameterized paths.

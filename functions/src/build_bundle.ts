@@ -115,6 +115,67 @@ export function parameterize(
   return value;
 }
 
+function validatePathSegmentValue(
+  val: unknown,
+  path: string,
+  part: string
+): string {
+  if (
+    typeof val !== "string" &&
+    !(typeof val === "number" && Number.isFinite(val)) &&
+    typeof val !== "boolean"
+  ) {
+    let invalidDesc: string;
+    if (val === null) {
+      invalidDesc = "null";
+    } else if (Array.isArray(val)) {
+      invalidDesc = "array";
+    } else if (typeof val === "number") {
+      invalidDesc = `non-finite number (${val})`;
+    } else {
+      invalidDesc = typeof val;
+    }
+    logger.error(
+      `Rejecting resolution of path ${path} because ${part} resolved to an invalid value (${invalidDesc}). ` +
+        "This may be a sign that an attacker is trying to access a document or subcollection to which they are not permitted."
+    );
+    throw new HttpsError(
+      "invalid-argument",
+      `Invalid argument provided for ${part}`
+    );
+  }
+
+  const segment = String(val);
+
+  if (segment.includes("/")) {
+    // Note, details for internal messages are discarded for security purposes
+    logger.error(
+      `Rejecting resolution of path ${path} because ${part} included a '/'. ` +
+        "This may be a sign that an attacker is trying to access a subcollection to which they are not permitted."
+    );
+    throw new HttpsError(
+      "invalid-argument",
+      "Only a single path parameter is allowed"
+    );
+  }
+
+  // Defensive programming: reject empty segments and reserved dot segments ("." / "..")
+  // so callers cannot collapse segments (e.g. via omitted/empty values) or attempt
+  // relative path traversal.
+  if (segment === "" || segment === "." || segment === "..") {
+    logger.error(
+      `Rejecting resolution of path ${path} because ${part} was assigned an invalid path segment. ` +
+        "This may be a sign that an attacker is trying to access a document to which they are not permitted."
+    );
+    throw new HttpsError(
+      "invalid-argument",
+      `Invalid argument provided for ${part}`
+    );
+  }
+
+  return segment;
+}
+
 export function parameterizePath(
   path: string,
   params: ParamsSpec,
@@ -123,25 +184,33 @@ export function parameterizePath(
   return path
     .split("/")
     .map((part) => {
-      const val = parameterize(part, params, paramValues);
-      if (typeof val === "string" && val.includes("/")) {
-        // Note, details for internal messages are discarded for security purposes
-        logger.error('Rejecting resolution of path ' + path + ' because ' + part + ' was assigned to ' + val + ', which includes a /. ' +
-          'This may be a sign that an attacker is trying to access a subcollection to which they are not permitted.');
-        throw new HttpsError('invalid-argument', "Only a single path parameter is allowed");
+      if (part.startsWith("$")) {
+        const paramName = part.slice(1);
+        if (Object.prototype.hasOwnProperty.call(params, paramName)) {
+          const pType = params[paramName]?.type || "string";
+          if (pType === "integer-array" || pType === "float-array") {
+            logger.error(
+              `Rejecting resolution of path ${path} because ${part} uses non-scalar parameter type ${pType}.`
+            );
+            throw new HttpsError(
+              "invalid-argument",
+              `Invalid argument provided for ${part}`
+            );
+          }
+          const rawVal =
+            paramValues !== null &&
+            paramValues !== undefined &&
+            Object.prototype.hasOwnProperty.call(paramValues, paramName)
+              ? paramValues[paramName]
+              : undefined;
+          validatePathSegmentValue(rawVal, path, part);
+        }
       }
 
-      // Defensive programming: theoretically someone could omit a path component twice, which might look like a lookup
-      // of a different document. E.g. /col1/$doc1/col2/$doc2 with no value for $doc1 and $doc2 turns into a lookup
-      // of /col1//col2/. This currently throws due to the Admin SDK's validation, but this check ensures that if the
-      // parser becomes more forgiving it doesn't introduce a vulnerability.
-      if (val === undefined || val === null || val === "") {
-        logger.error('Rejecting resolution of path ' + path + ' because ' + part + ' was assigned an empty value. ' +
-          'This may be a sign that an attacker is trying to access a document to which they are not permitted.');
-        throw new HttpsError('invalid-argument', 'Invalid argument provided for ' + part);
-      }
-      return val;
-    }).join("/");
+      const val = parameterize(part, params, paramValues);
+      return validatePathSegmentValue(val, path, part);
+    })
+    .join("/");
 }
 
 export interface BundleSpec {
