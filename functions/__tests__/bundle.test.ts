@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import { buildQuery, ParamsSpec, parameterizePath } from "../src/build_bundle";
+import {
+  build,
+  buildQuery,
+  ParamsSpec,
+  parameterizePath,
+} from "../src/build_bundle";
 
 import { HttpsError } from "firebase-functions/v1/https";
 import * as admin from "firebase-admin";
@@ -164,47 +169,336 @@ describe("buildQuery", () => {
     }
   });
 
-  describe("parameterizePath", () => {
-    const spec = {
-      "UID": { type: "string" },
-      "FRIEND": { type: "string" },
-    } satisfies ParamsSpec;
+  it("should reject array query parameters in collection and collectionGroup queries", () => {
+    const colSpec: ParamsSpec = { id: { type: "string" } };
+    expectInvalidArgumentError(() =>
+      buildQuery(
+        db,
+        { collection: "public/$id/items" },
+        colSpec,
+        { id: ["welcome/private/secret"] }
+      )
+    );
 
-    it("should allow valid values", () => {
-      expect(parameterizePath("users/$UID/friends/$FRIEND", spec, {
-        "UID": "user1",
-        "FRIEND": "friend1",
-      })).toEqual("users/user1/friends/friend1");
-    });
+    expectInvalidArgumentError(() =>
+      buildQuery(
+        db,
+        { collection: "$id", collectionGroupQuery: true },
+        colSpec,
+        { id: [""] }
+      )
+    );
+  });
+});
 
-    it("should prohibit path injection", () => {
-      expect(() => parameterizePath("users/$UID", spec, { "UID": "user/private/data" })).toThrow(HttpsError);
-    });
+function expectInvalidArgumentError(fn: () => unknown, message?: string) {
+  let caught: unknown;
+  try {
+    fn();
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(HttpsError);
+  expect((caught as HttpsError).code).toEqual("invalid-argument");
+  if (message) {
+    expect((caught as HttpsError).message).toEqual(message);
+  }
+}
 
-    it("should reject empty path paremeters (parent collection lookup)", () => {
-      expect(() => parameterizePath("users/$UID/friends/$FRIEND", spec, {})).toThrow(HttpsError);
-    });
+async function expectInvalidArgumentRejection(
+  promise: Promise<unknown>,
+  message?: string
+) {
+  let caught: unknown;
+  try {
+    await promise;
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(HttpsError);
+  expect((caught as HttpsError).code).toEqual("invalid-argument");
+  if (message) {
+    expect((caught as HttpsError).message).toEqual(message);
+  }
+}
+
+describe("build", () => {
+  let db: admin.firestore.Firestore;
+  beforeEach(() => {
+    if (admin.apps.length === 0) {
+      admin.initializeApp({ projectId: "demo-experimental" });
+    }
+    db = admin.firestore();
+  });
+
+  it("should reject array query parameters in document paths", async () => {
+    await expectInvalidArgumentRejection(
+      build(
+        db,
+        "test-bundle",
+        {
+          docs: ["bundles-public/$id"],
+          params: { id: { type: "string-array" } },
+        },
+        { id: ["welcome/private/secret"] }
+      )
+    );
+
+    await expectInvalidArgumentRejection(
+      build(
+        db,
+        "test-bundle",
+        {
+          docs: ["$tenant/users/admin/$doc"],
+          params: {
+            tenant: { type: "string" },
+            doc: { type: "string" },
+          },
+        },
+        { tenant: [""], doc: [""] }
+      )
+    );
   });
 });
 
 describe("parameterizePath", () => {
-  it("should successfully parameterize valid single-segment values", () => {
-    const res = parameterizePath(
-      "stores/$city/products",
-      { city: { type: "string", required: true } },
-      { city: "austin" }
-    );
-    expect(res).toEqual("stores/austin/products");
-  });
+  const userSpec = {
+    UID: { type: "string" },
+    FRIEND: { type: "string" },
+  } satisfies ParamsSpec;
 
-  it("should throw an error when parameter values contain forward slashes", () => {
-    expect(() =>
+  const allParamTypes: Array<NonNullable<ParamsSpec[string]["type"]>> = [
+    "string",
+    "string-array",
+    "integer",
+    "float",
+    "boolean",
+    "integer-array",
+    "float-array",
+  ];
+
+  it("should allow valid values", () => {
+    expect(
+      parameterizePath("users/$UID/friends/$FRIEND", userSpec, {
+        UID: "user1",
+        FRIEND: "friend1",
+      })
+    ).toEqual("users/user1/friends/friend1");
+
+    expect(
       parameterizePath(
         "stores/$city/products",
         { city: { type: "string", required: true } },
-        { city: "austin/private/salaries" }
+        { city: "austin" }
       )
-    ).toThrow("Invalid path segment parameter: cannot contain '/'");
+    ).toEqual("stores/austin/products");
+  });
+
+  it("should allow valid string segments containing dots that are not '.' or '..'", () => {
+    expect(
+      parameterizePath(
+        "releases/$version/items/$item",
+        { version: { type: "string" }, item: { type: "string" } },
+        { version: "v1.2.3", item: "..prefixed" }
+      )
+    ).toEqual("releases/v1.2.3/items/..prefixed");
+  });
+
+  it("should allow finite numeric and boolean path parameters for backwards compatibility", () => {
+    const spec: ParamsSpec = {
+      orderId: { type: "integer" },
+      shard: { type: "integer" },
+      version: { type: "float" },
+      active: { type: "boolean" },
+      archived: { type: "boolean" },
+    };
+    expect(
+      parameterizePath(
+        "orders/$orderId/shards/$shard/v/$version/active/$active/archived/$archived",
+        spec,
+        {
+          orderId: "42",
+          shard: "0",
+          version: "3.14",
+          active: "true",
+          archived: "false",
+        }
+      )
+    ).toEqual("orders/42/shards/0/v/3.14/active/true/archived/false");
+  });
+
+  it("should allow a single string value even when param is declared as string-array", () => {
+    expect(
+      parameterizePath(
+        "bundles-public/$id",
+        { id: { type: "string-array" } },
+        { id: "welcome" }
+      )
+    ).toEqual("bundles-public/welcome");
+  });
+
+  it("should prohibit path injection when parameter values contain forward slashes", () => {
+    expectInvalidArgumentError(
+      () =>
+        parameterizePath("users/$UID", userSpec, {
+          UID: "user/private/data",
+        }),
+      "Only a single path parameter is allowed"
+    );
+
+    expectInvalidArgumentError(
+      () =>
+        parameterizePath(
+          "stores/$city/products",
+          { city: { type: "string", required: true } },
+          { city: "austin/private/salaries" }
+        ),
+      "Only a single path parameter is allowed"
+    );
+
+    for (const [type, badVal] of [
+      ["integer", "42/private/secret"],
+      ["float", "3.14/private/secret"],
+      ["boolean", "true/private/secret"],
+    ] as const) {
+      expectInvalidArgumentError(
+        () =>
+          parameterizePath("items/$id", { id: { type } }, { id: badVal }),
+        "Only a single path parameter is allowed"
+      );
+    }
+  });
+
+  it("should reject array-typed query parameters across all ParamSpec types", () => {
+    for (const type of allParamTypes) {
+      const spec: ParamsSpec = { id: { type } };
+
+      expectInvalidArgumentError(() =>
+        parameterizePath("bundles-public/$id", spec, {
+          id: ["welcome/private/secret"],
+        })
+      );
+
+      expectInvalidArgumentError(() =>
+        parameterizePath("bundles-public/$id", spec, {
+          id: ["42/private/secret"],
+        })
+      );
+
+      expectInvalidArgumentError(() =>
+        parameterizePath("bundles-public/$id", spec, {
+          id: ["first", "second"],
+        })
+      );
+    }
+  });
+
+  it("should reject empty arrays and arrays of empty strings including on boundary segments", () => {
+    const spec: ParamsSpec = {
+      tenant: { type: "string" },
+      doc: { type: "string" },
+    };
+
+    for (const badVal of [[], [""], [[""]]]) {
+      expectInvalidArgumentError(() =>
+        parameterizePath("$tenant/users/admin/$doc", spec, {
+          tenant: badVal,
+          doc: badVal,
+        })
+      );
+    }
+  });
+
+  it("should reject object-typed query parameters without throwing TypeError across all ParamSpec types", () => {
+    const nullProto = Object.assign(Object.create(null), { key: "val" });
+    const badObjects = [
+      { nested: "welcome/private/secret" },
+      { toString: "welcome/private/secret" },
+      { valueOf: "welcome/private/secret" },
+      nullProto,
+    ];
+
+    for (const type of allParamTypes) {
+      const spec: ParamsSpec = { id: { type } };
+      for (const badObj of badObjects) {
+        expectInvalidArgumentError(() =>
+          parameterizePath("bundles-public/$id", spec, { id: badObj })
+        );
+      }
+    }
+  });
+
+  it("should reject integer-array and float-array path parameters even with scalar values", () => {
+    for (const type of ["integer-array", "float-array"] as const) {
+      expectInvalidArgumentError(() =>
+        parameterizePath("items/$id", { id: { type } }, { id: "42" })
+      );
+    }
+  });
+
+  it("should reject reserved dot segments '.' and '..'", () => {
+    const spec: ParamsSpec = { id: { type: "string" } };
+
+    expectInvalidArgumentError(() =>
+      parameterizePath("users/$id/profile/public", spec, { id: "." })
+    );
+
+    expectInvalidArgumentError(() =>
+      parameterizePath("users/$id/profile/public", spec, { id: ".." })
+    );
+  });
+
+  it("should reject omitted, empty, null, undefined, prototype, NaN, and non-finite values", () => {
+    expectInvalidArgumentError(() =>
+      parameterizePath("users/$UID/friends/$FRIEND", userSpec, {})
+    );
+
+    for (const type of allParamTypes) {
+      const spec: ParamsSpec = { id: { type } };
+      expectInvalidArgumentError(() =>
+        parameterizePath("items/$id", spec, {})
+      );
+      expectInvalidArgumentError(() =>
+        parameterizePath("items/$id", spec, { id: "" })
+      );
+      expectInvalidArgumentError(() =>
+        parameterizePath("items/$id", spec, { id: null })
+      );
+      expectInvalidArgumentError(() =>
+        parameterizePath("items/$id", spec, { id: undefined })
+      );
+    }
+
+    const toStringSpec: ParamsSpec = {
+      toString: { type: "string" as const },
+    };
+    expectInvalidArgumentError(() =>
+      parameterizePath("items/$toString", toStringSpec, {})
+    );
+
+    expectInvalidArgumentError(() =>
+      parameterizePath(
+        "orders/$orderId",
+        { orderId: { type: "integer" } },
+        { orderId: "not-a-number" }
+      )
+    );
+
+    expectInvalidArgumentError(() =>
+      parameterizePath(
+        "metrics/$val",
+        { val: { type: "float" } },
+        { val: "Infinity" }
+      )
+    );
+
+    expectInvalidArgumentError(() =>
+      parameterizePath(
+        "metrics/$val",
+        { val: { type: "float" } },
+        { val: "-Infinity" }
+      )
+    );
   });
 });
 
