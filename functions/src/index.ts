@@ -216,7 +216,11 @@ export const serve = functions.https.onRequest(
       return stream.pipe(res);
     } catch (e) {
       functions.logger.error(e);
-      res.status(500).send(e.message);
+      res.removeHeader("content-encoding");
+      res.removeHeader("cache-control");
+      const status =
+        e instanceof functions.https.HttpsError ? e.httpErrorCode.status : 500;
+      res.status(status).send(e.message);
     }
   }
 );
