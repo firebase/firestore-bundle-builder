@@ -14,12 +14,10 @@
  * limitations under the License.
  */
 
-import { firestore } from "firebase-admin";
 import {
   BundleBuilder,
   Firestore,
   Query,
-  Timestamp,
   WhereFilterOp,
 } from "@google-cloud/firestore";
 import { HttpsError } from "firebase-functions/v1/https";
@@ -308,7 +306,7 @@ export function buildQuery(
     params,
     paramValues
   );
-  let result: Query = !!qSpec.collectionGroupQuery
+  let result: Query = qSpec.collectionGroupQuery
     ? db.collectionGroup(parameterizedPath)
     : db.collection(parameterizedPath);
 
@@ -320,11 +318,11 @@ export function buildQuery(
 }
 
 function handleCondition(
-  ref: firestore.Query,
+  ref: Query,
   c: QueryConditionSpec,
   params: ParamsSpec,
   paramValues: { [key: string]: string }
-): firestore.Query {
+): Query {
   if (Object.keys(c).length !== 1) {
     throw new Error(
       `Query 'conditions' may only have one key each. Found: ${JSON.stringify(

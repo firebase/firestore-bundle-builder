@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-interface ButtonProps extends React.DetailedHTMLProps<React.ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement> {}
+type ButtonProps = React.DetailedHTMLProps<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  HTMLButtonElement
+>;
 
 export function Button({ children, ...props }: ButtonProps) {
   return (
@@ -27,7 +30,10 @@ export function Button({ children, ...props }: ButtonProps) {
   );
 }
 
-interface AnchorButtonProps extends React.DetailedHTMLProps<React.AnchorHTMLAttributes<HTMLAnchorElement>, HTMLAnchorElement> {}
+type AnchorButtonProps = React.DetailedHTMLProps<
+  React.AnchorHTMLAttributes<HTMLAnchorElement>,
+  HTMLAnchorElement
+>;
 
 export function AnchorButton({ children, ...props }: AnchorButtonProps) {
   return (
