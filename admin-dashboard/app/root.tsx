@@ -14,24 +14,20 @@
  * limitations under the License.
  */
 
-import type { MetaFunction, LinksFunction } from "@remix-run/node";
+import type { MetaFunction, LinksFunction } from "react-router";
 import {
   Links,
-  LiveReload,
   Meta,
   Outlet,
   Scripts,
   ScrollRestoration,
-} from "@remix-run/react";
+} from "react-router";
 
-import tailwind from "./tailwind.css";
+import tailwind from "./tailwind.css?url";
 
-export const meta: MetaFunction = () => ({
-  charset: "utf-8",
-  title: "Firestore Bundle Builder - Admin Dashboard",
-  viewport: "width=device-width,initial-scale=1",
-});
-
+export const meta: MetaFunction = () => [
+  { title: "Firestore Bundle Builder - Admin Dashboard" },
+];
 
 export const links: LinksFunction = () => [{ rel: "stylesheet", href: tailwind }];
 
@@ -39,6 +35,8 @@ export default function App() {
   return (
     <html lang="en">
       <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
         <Meta />
         <Links />
       </head>
@@ -77,7 +75,6 @@ export default function App() {
         </main>
         <ScrollRestoration />
         <Scripts />
-        <LiveReload />
       </body>
     </html>
   );

@@ -14,24 +14,25 @@
  * limitations under the License.
  */
 
-import type { LoaderFunction } from "@remix-run/node";
-import { json } from "@remix-run/node";
-import { useLoaderData } from "@remix-run/react";
+import { useLoaderData } from "react-router";
 import { AnchorButton } from "~/components/Button";
 
 import { getBundles } from "~/firebase.server";
 import type { Bundle } from "~/types";
 
-export const loader: LoaderFunction = async () => {
-  return json({
-    bundles: await getBundles(),
-    projectId: process.env.PROJECT_ID,
-    bundlesCollectionPath: process.env.BUNDLESPEC_COLLECTION || 'bundles',
-  });
-};
+export async function loader() {
+  const bundles = await getBundles();
+  return {
+    // Project only plain serializable fields so Firestore Timestamp values
+    // (such as `notBefore`) do not fail React Router's turbo-stream encoder.
+    bundles: bundles.map(({ id }) => ({ id })),
+    projectId: process.env.PROJECT_ID ?? "",
+    bundlesCollectionPath: process.env.BUNDLESPEC_COLLECTION || "bundles",
+  };
+}
 
 type LoaderData = {
-  bundles: Bundle[];
+  bundles: Pick<Bundle, "id">[];
   projectId: string;
   bundlesCollectionPath: string;
 };

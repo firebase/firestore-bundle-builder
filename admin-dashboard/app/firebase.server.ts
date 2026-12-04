@@ -14,10 +14,19 @@
  * limitations under the License.
  */
 
+import { existsSync } from "node:fs";
 import { initializeApp, getApps, applicationDefault } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import type { QuerySnapshot } from "firebase-admin/firestore";
+import type {
+  DocumentData,
+  DocumentSnapshot,
+  QuerySnapshot,
+} from "firebase-admin/firestore";
 import type { Bundle } from "./types";
+
+if (existsSync(".env")) {
+  process.loadEnvFile?.(".env");
+}
 
 const projectId = process.env.PROJECT_ID;
 const bundlesCollectionPath = process.env.BUNDLESPEC_COLLECTION || "bundles";
@@ -39,7 +48,7 @@ const firestore = getFirestore();
 
 // Converts a Firestore document to a plain object.
 function documentToObject<T>(
-  document: FirebaseFirestore.DocumentSnapshot<FirebaseFirestore.DocumentData>
+  document: DocumentSnapshot<DocumentData>
 ): T {
   return {
     ...document.data(),

@@ -20,7 +20,7 @@ interface InputProps extends React.DetailedHTMLProps<React.InputHTMLAttributes<H
   error?: string;
 }
 
-export function Input({ error, children, ...props }: InputProps) {
+export function Input({ error, ...props }: InputProps) {
   return (
     <div>
       <input
@@ -32,9 +32,7 @@ export function Input({ error, children, ...props }: InputProps) {
             "border-red-500": error,
           }
         )}
-      >
-        {children}
-      </input>
+      />
       {!!error && <p className="text-xs text-red-500 mt-1">{error}</p>}
     </div>
   );

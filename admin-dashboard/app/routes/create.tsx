@@ -15,10 +15,8 @@
  */
 
 import { useState } from "react";
-import type { ActionFunction } from "@remix-run/node";
-import { json } from "@remix-run/node";
-import { redirect } from "@remix-run/node";
-import { useActionData } from "@remix-run/react";
+import type { ActionFunctionArgs } from "react-router";
+import { redirect, useActionData } from "react-router";
 import qs from "qs";
 import { Label } from "~/components/Label";
 import { createBundle, getBundle } from "~/firebase.server";
@@ -27,19 +25,19 @@ import { Button } from "~/components/Button";
 import { TrashIcon } from "~/components/icons";
 import { Input } from "~/components/form";
 
-export const action: ActionFunction = async ({ request }) => {
+export async function action({ request }: ActionFunctionArgs) {
   const text = await request.text();
   const form = qs.parse(text);
 
   const id = form.id as string;
 
   if (await getBundle(id)) {
-    return json({
+    return {
       errors: {
         id: "Bundle with that ID already exists!",
       },
       form,
-    });
+    };
   }
 
   const data: Omit<Bundle, "id"> = {
@@ -124,19 +122,38 @@ export const action: ActionFunction = async ({ request }) => {
   
   await createBundle(id, data);
   return redirect(`/`);
-};
+}
 
 const randomId = () => Math.random().toString(36).substring(2, 15);
 const randomArray = (len: number) => Array.from({ length: len }, randomId);
 
+interface CreateActionData {
+  errors: {
+    id?: string;
+    clientCache?: string;
+    serverCache?: string;
+    fileCache?: string;
+    docs?: string;
+  };
+  form: {
+    id?: string;
+    clientCache?: string;
+    serverCache?: string;
+    fileCache?: string;
+    docs?: string;
+    params?: unknown[];
+    query?: unknown[];
+  };
+}
+
 export default function Create() {
-  const action = useActionData();
+  const actionData = useActionData<CreateActionData>();
   
   const [queries, setQueries] = useState<string[]>(
-    action?.form.query ? randomArray(action?.form.query.length) : []
+    actionData?.form.query ? randomArray(actionData.form.query.length) : []
   );
   const [params, setParams] = useState<string[]>(
-    action?.form.params ? randomArray(action?.form.params.length) : []
+    actionData?.form.params ? randomArray(actionData.form.params.length) : []
   );
 
   return (
@@ -153,25 +170,25 @@ export default function Create() {
           label="Bundle ID *"
           description="A required type for the bundle name. This is used to accept incoming HTTP requests from the callable function, e,g `/bundles/<bundleName>`."
         >
-          <Input name="id" type="text" required placeholder="e.g. users" defaultValue={action?.form.id} error={action?.errors.id} />
+          <Input name="id" type="text" required placeholder="e.g. users" defaultValue={actionData?.form.id} error={actionData?.errors.id} />
         </Label>
         <Label
           label="Client Cache"
           description="An optional value. Specifies how long to keep the bundle in the client's cache, in seconds. If not defined, client-side cache is disabled."
         >
-          <Input name="clientCache" type="number" placeholder="e.g. 300" defaultValue={action?.form.clientCache} error={action?.errors.clientCache} />
+          <Input name="clientCache" type="number" placeholder="e.g. 300" defaultValue={actionData?.form.clientCache} error={actionData?.errors.clientCache} />
         </Label>
         <Label
           label="Server Cache"
           description="An optional value. Only use in combination with Firebase Hosting. Specifies how long to keep the bundle in Firebase Hosting's CDN cache, in seconds."
         >
-          <Input name="serverCache" type="number" placeholder="e.g. 300" defaultValue={action?.form.serverCache} error={action?.errors.serverCache} />
+          <Input name="serverCache" type="number" placeholder="e.g. 300" defaultValue={actionData?.form.serverCache} error={actionData?.errors.serverCache} />
         </Label>
         <Label
           label="File Cache"
           description="An optional value. Specifies how long (in seconds) to keep the bundle in a Cloud Storage bucket, in seconds. If not defined, Cloud Storage bucket is not accessed."
         >
-          <Input name="fileCache" type="number" placeholder="e.g. 300" defaultValue={action?.form.fileCache} error={action?.errors.fileCache} />
+          <Input name="fileCache" type="number" placeholder="e.g. 300" defaultValue={actionData?.form.fileCache} error={actionData?.errors.fileCache} />
         </Label>
         <Label
           label="Documents"
@@ -181,8 +198,8 @@ export default function Create() {
             name="docs"
             type="string"
             placeholder="e.g. products/coffee-club,products/french-press"
-            defaultValue={action?.form.docs}
-            error={action?.errors.docs}
+            defaultValue={actionData?.form.docs}
+            error={actionData?.errors.docs}
           />
         </Label>
         <Label
@@ -202,7 +219,7 @@ export default function Create() {
               id={id}
               index={i}
               key={id}
-              defaults={action?.form.params?.[i]}
+              defaults={actionData?.form.params?.[i]}
               onDelete={(id) => {
                 setParams(($) => $.filter((_) => _ !== id));
               }}
@@ -229,7 +246,7 @@ export default function Create() {
                 id={id}
                 index={i}
                 key={id}
-                defaults={action?.form.query?.[i]}
+                defaults={actionData?.form.query?.[i]}
                 onDelete={(id) => {
                   setQueries(($) => $.filter((_) => _ !== id));
                 }}
