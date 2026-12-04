@@ -145,9 +145,6 @@ export const serve = functions.https.onRequest(
       req.headers
     );
     const canGzip = req.get("accept-encoding")?.includes("gzip") || false;
-    if (canGzip) {
-      res.set("content-encoding", "gzip");
-    }
     functions.logger.debug("canGzip:", canGzip);
 
     const parts = req.path.split("/");
@@ -159,6 +156,10 @@ export const serve = functions.https.onRequest(
     if (!bundleSpec) {
       res.status(404).send("Could not find bundle with ID " + bundleId);
       return;
+    }
+
+    if (canGzip) {
+      res.set("content-encoding", "gzip");
     }
 
     const paramValues = filterQuery(req.query, bundleSpec.params || {});
