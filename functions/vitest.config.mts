@@ -1,5 +1,5 @@
 /**
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,18 +14,11 @@
  * limitations under the License.
  */
 
-const packageJson = require("./package.json");
+import { defineConfig } from "vitest/config";
 
-module.exports = {
-  name: packageJson.name,
-  displayName: packageJson.name,
-  rootDir: "./",
-  preset: "ts-jest",
-  globals: {
-    "ts-jest": {
-      tsConfig: "<rootDir>/__tests__/tsconfig.json",
-    },
+export default defineConfig({
+  test: {
+    environment: "node",
+    include: ["__tests__/*.test.ts"],
   },
-  testMatch: ["**/__tests__/*.test.ts"],
-  testEnvironment: "node",
-};
+});

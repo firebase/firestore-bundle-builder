@@ -14,3 +14,6 @@
 .gitignore
 
 node_modules
+__tests__/
+vitest.config.mts
+eslint.config.mjs

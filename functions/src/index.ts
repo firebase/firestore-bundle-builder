@@ -22,13 +22,14 @@
  * specifications.
  */
 
-import * as admin from "firebase-admin";
-import * as functions from "firebase-functions/v1";
-import { Timestamp } from "@google-cloud/firestore";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { HttpsError, onRequest } from "firebase-functions/v1/https";
+import * as logger from "firebase-functions/logger";
 import { BundleSpec, build, ParamsSpec } from "./build_bundle";
 import { Storage } from "@google-cloud/storage";
 import { createGzip } from "zlib";
-const { Readable } = require("stream");
+import { Readable } from "stream";
 
 const BUNDLESPEC_COLLECTION = process.env.BUNDLESPEC_COLLECTION || "bundles";
 const BUNDLE_STORAGE_BUCKET =
@@ -36,8 +37,8 @@ const BUNDLE_STORAGE_BUCKET =
 const STORAGE_PREFIX = process.env.STORAGE_PREFIX || "bundles";
 
 // Initialize the Firebase Admin SDK
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
+const db = getFirestore();
 
 const bucket = new Storage().bucket(BUNDLE_STORAGE_BUCKET);
 
@@ -49,8 +50,10 @@ let _specsReady = false;
 function specsReady() {
   _specsReady = true;
   while (_waits && _waits.length > 0) {
-    // tslint:disable-next-line:no-empty
-    (_waits.pop() || (() => {}))();
+    const wait = _waits.pop();
+    if (wait) {
+      wait();
+    }
   }
 }
 
@@ -112,7 +115,7 @@ async function fileCacheStream(
     // keep gzip compression for over the wire
     return file.createReadStream({ decompress: !options.gzip });
   } catch (e) {
-    functions.logger.error("createReadStream error:", e.message, e.code);
+    logger.error("createReadStream error:", e.message, e.code);
     return null;
   }
 }
@@ -137,21 +140,21 @@ db.collection(BUNDLESPEC_COLLECTION).onSnapshot((snap) => {
  * there is a valid bundle file saved in GCS, and return that if yes. It would
  * save the built bundle file GCS, if a valid bundle file could not be found.
  */
-export const serve = functions.https.onRequest(
+export const serve = onRequest(
   async (req, res): Promise<any> => {
-    functions.logger.debug(
+    logger.debug(
       "accept-encoding:",
       req.get("accept-encoding"),
       req.headers
     );
     const canGzip = req.get("accept-encoding")?.includes("gzip") || false;
-    functions.logger.debug("canGzip:", canGzip);
+    logger.debug("canGzip:", canGzip);
 
     const parts = req.path.split("/");
     const bundleId = parts[parts.length - 1];
     const bundleSpec = await spec(bundleId);
 
-    functions.logger.debug("spec:", bundleSpec);
+    logger.debug("spec:", bundleSpec);
 
     if (!bundleSpec) {
       res.status(404).send("Could not find bundle with ID " + bundleId);
@@ -177,7 +180,7 @@ export const serve = functions.https.onRequest(
 
     // Check if we can reuse what is in GCS.
     if (bundleSpec.fileCache) {
-      functions.logger.debug("handling fileCache", bundleSpec.fileCache);
+      logger.debug("handling fileCache", bundleSpec.fileCache);
 
       const outStream = await fileCacheStream(bundleId, paramValues, {
         ttlSec: bundleSpec.fileCache,
@@ -185,7 +188,7 @@ export const serve = functions.https.onRequest(
       });
 
       if (outStream) {
-        functions.logger.debug("fileCache HIT");
+        logger.debug("fileCache HIT");
         return outStream.pipe(res);
       }
     }
@@ -202,7 +205,7 @@ export const serve = functions.https.onRequest(
       }
 
       if (bundleSpec.fileCache) {
-        functions.logger.debug("streaming to GCS...");
+        logger.debug("streaming to GCS...");
         let storageStream = stream;
         if (!canGzip) {
           storageStream = stream.pipe(gzip);
@@ -216,11 +219,11 @@ export const serve = functions.https.onRequest(
 
       return stream.pipe(res);
     } catch (e) {
-      functions.logger.error(e);
+      logger.error(e);
       res.removeHeader("content-encoding");
       res.removeHeader("cache-control");
       const status =
-        e instanceof functions.https.HttpsError ? e.httpErrorCode.status : 500;
+        e instanceof HttpsError ? e.httpErrorCode.status : 500;
       res.status(status).send(e.message);
     }
   }

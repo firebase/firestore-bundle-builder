@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { describe, it, expect, beforeEach } from "vitest";
 import {
   build,
   buildQuery,
@@ -22,22 +23,23 @@ import {
 } from "../src/build_bundle";
 
 import { HttpsError } from "firebase-functions/v1/https";
-import * as admin from "firebase-admin";
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore, Firestore, Query } from "firebase-admin/firestore";
 
 describe("buildQuery", () => {
-  let db: admin.firestore.Firestore;
+  let db: Firestore;
   beforeEach(() => {
-    if (admin.apps.length === 0) {
-      admin.initializeApp({ projectId: "demo-experimental" });
+    if (getApps().length === 0) {
+      initializeApp({ projectId: "demo-experimental" });
     }
-    db = admin.firestore();
+    db = getFirestore();
   });
 
   it("should build expected queries", () => {
-    const queries: [admin.firestore.Query, admin.firestore.Query][] = [
+    const queries: [Query, Query][] = [
       [
         buildQuery(db, { collection: "test-coll", conditions: [] }, {}, {}),
-        db.collection("test-coll") as admin.firestore.Query,
+        db.collection("test-coll") as Query,
       ],
       [
         buildQuery(
@@ -50,7 +52,7 @@ describe("buildQuery", () => {
           {},
           {}
         ),
-        db.collectionGroup("test-coll") as admin.firestore.Query,
+        db.collectionGroup("test-coll") as Query,
       ],
       [
         buildQuery(
@@ -223,12 +225,12 @@ async function expectInvalidArgumentRejection(
 }
 
 describe("build", () => {
-  let db: admin.firestore.Firestore;
+  let db: Firestore;
   beforeEach(() => {
-    if (admin.apps.length === 0) {
-      admin.initializeApp({ projectId: "demo-experimental" });
+    if (getApps().length === 0) {
+      initializeApp({ projectId: "demo-experimental" });
     }
-    db = admin.firestore();
+    db = getFirestore();
   });
 
   it("should reject array query parameters in document paths", async () => {
