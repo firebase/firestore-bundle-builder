@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { firestore } from "firebase-admin";
+import type {
+  OrderByDirection,
+  Timestamp,
+  WhereFilterOp,
+} from "firebase-admin/firestore";
 
 export type Bundle = {
   // Document id.
@@ -24,8 +28,8 @@ export type Bundle = {
     [key: string]: {
       collection: string;
       conditions?: {
-        where?: [string, firestore.WhereFilterOp, any];
-        orderBy?: [string, firestore.OrderByDirection];
+        where?: [string, WhereFilterOp, any];
+        orderBy?: [string, OrderByDirection];
         limit?: number;
         limitToLast?: number;
         offset?: number;
@@ -45,5 +49,5 @@ export type Bundle = {
   clientCache?: string | null;
   serverCache?: string | null;
   fileCache?: string | null;
-  notBefore?: firestore.Timestamp | null;
+  notBefore?: Timestamp | null;
 };
